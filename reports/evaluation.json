@@ -1,0 +1,29 @@
+{
+  "model_version": "20260726.174926",
+  "dataset": {
+    "rows": 50000,
+    "fit_rows": 32000,
+    "validation_rows": 8000,
+    "holdout_rows": 10000,
+    "fraud_prevalence": 0.0378,
+    "source": "reproducible synthetic generator"
+  },
+  "holdout_metrics": {
+    "roc_auc": 0.8189,
+    "pr_auc": 0.2541,
+    "precision": 0.1145,
+    "recall": 0.7037,
+    "f1": 0.1969,
+    "false_positive_rate": 0.2139,
+    "true_positives": 266,
+    "false_positives": 2058,
+    "true_negatives": 7564,
+    "false_negatives": 112,
+    "threshold": 0.4773
+  },
+  "limitations": [
+    "Synthetic data does not represent production payment traffic.",
+    "The model must not be used for real financial decisions.",
+    "Production validation requires temporal splits, fairness review, and delayed-label monitoring."
+  ]
+}
