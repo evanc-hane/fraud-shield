@@ -19,8 +19,7 @@ def test_monitor_detects_large_shift():
     shifted = generate_transactions(100, seed=9).head(30).copy()
     shifted["amount"] *= 100
     shifted["distance_from_home_km"] += 5_000
-    for record in shifted.to_dict(orient="records"):
-        monitor.observe(record)
+    monitor.observe_many(shifted.to_dict(orient="records"))
     report = monitor.report()
     assert report.warning
     assert any(item.status == "significant" for item in report.features)

@@ -1,6 +1,9 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Decision = Literal["approve", "review", "block"]
 
 
 class Transaction(BaseModel):
@@ -24,13 +27,66 @@ class Transaction(BaseModel):
     is_foreign: bool
 
 
+class BatchScoreRequest(BaseModel):
+    transactions: list[Transaction] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def require_unique_ids(self) -> "BatchScoreRequest":
+        transaction_ids = [item.transaction_id for item in self.transactions]
+        if len(transaction_ids) != len(set(transaction_ids)):
+            raise ValueError("transaction_id values must be unique within a batch")
+        return self
+
+
 class PredictionResponse(BaseModel):
     transaction_id: str
     fraud_probability: float
-    decision: Literal["approve", "review", "block"]
-    threshold: float
+    decision: Decision
+    review_threshold: float
+    block_threshold: float
     model_version: str
     drift_warning: bool
+    risk_signals: list[str]
+    request_id: str
+
+
+class BatchPredictionResponse(BaseModel):
+    predictions: list[PredictionResponse]
+    model_version: str
+    request_id: str
+
+
+class OutcomeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transaction_id: str = Field(min_length=1, max_length=80)
+    is_fraud: bool
+    observed_at: datetime | None = None
+    source: Literal["chargeback", "manual_review", "customer_report", "simulation"]
+
+
+class OutcomeResponse(BaseModel):
+    transaction_id: str
+    accepted: bool
+    request_id: str
+
+
+class PerformanceResponse(BaseModel):
+    sample_count: int
+    minimum_samples: int
+    ready: bool
+    metrics: dict[str, float | int]
+
+
+class ModelMetadataResponse(BaseModel):
+    model_version: str
+    artifact_format_version: int
+    feature_schema_version: str
+    created_at: str
+    training_data_sha256: str
+    review_threshold: float
+    block_threshold: float
+    holdout_metrics: dict[str, float]
 
 
 class DriftFeature(BaseModel):

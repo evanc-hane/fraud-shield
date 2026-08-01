@@ -10,6 +10,8 @@ def test_generator_is_reproducible_and_imbalanced():
     second = generate_transactions(1_000, seed=7)
     pd.testing.assert_frame_equal(first, second)
     assert 0.01 < first["is_fraud"].mean() < 0.20
+    assert first["event_time"].is_monotonic_increasing
+    assert first["event_time"].dt.tz is not None
 
 
 def test_prepare_features_derives_risk_signals():

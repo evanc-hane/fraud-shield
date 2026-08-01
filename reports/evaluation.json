@@ -1,29 +1,99 @@
 {
-  "model_version": "20260726.174926",
+  "model_version": "20260801.025305",
+  "created_at": "2026-08-01T02:53:05.336300+00:00",
+  "artifact_format_version": 2,
+  "feature_schema_version": "transaction.v1",
+  "training_data_sha256": "ef9ef6d8e3b1bdd893fa957009046aba3a4919b76e8539d4a81675ee299807f7",
   "dataset": {
     "rows": 50000,
-    "fit_rows": 32000,
-    "validation_rows": 8000,
-    "holdout_rows": 10000,
-    "fraud_prevalence": 0.0378,
-    "source": "reproducible synthetic generator"
+    "fraud_prevalence": 0.0418,
+    "source": "reproducible chronological synthetic generator",
+    "splits": {
+      "fit": {
+        "rows": 30000,
+        "start": "2025-01-01T00:00:13+00:00",
+        "end": "2025-04-19T02:46:40+00:00",
+        "fraud_prevalence": 0.0381
+      },
+      "calibration": {
+        "rows": 7500,
+        "start": "2025-04-19T02:53:58+00:00",
+        "end": "2025-05-15T21:06:51+00:00",
+        "fraud_prevalence": 0.0432
+      },
+      "validation": {
+        "rows": 5000,
+        "start": "2025-05-15T21:12:15+00:00",
+        "end": "2025-06-02T17:54:36+00:00",
+        "fraud_prevalence": 0.0432
+      },
+      "holdout": {
+        "rows": 7500,
+        "start": "2025-06-02T17:59:08+00:00",
+        "end": "2025-06-29T23:55:27+00:00",
+        "fraud_prevalence": 0.0543
+      }
+    }
+  },
+  "calibration": {
+    "method": "isotonic regression on a future calibration window",
+    "holdout_raw_brier_score": 0.1563,
+    "holdout_calibrated_brier_score": 0.0462,
+    "holdout_expected_calibration_error": 0.0115
+  },
+  "decision_policy": {
+    "review_threshold": 0.05571,
+    "block_threshold": 0.147961,
+    "target_validation_intervention_recall": 0.7,
+    "minimum_validation_block_precision": 0.2,
+    "minimum_validation_block_recall": 0.35,
+    "cost_assumptions": {
+      "false_negative": 500.0,
+      "false_positive_block": 100.0,
+      "manual_review": 5.0
+    },
+    "holdout": {
+      "approve_rate": 0.7664,
+      "review_rate": 0.1753,
+      "block_rate": 0.0583,
+      "fraud_capture_rate": 0.6855,
+      "estimated_cost_per_transaction": 13.57
+    }
+  },
+  "validation_metrics": {
+    "roc_auc": 0.8122,
+    "pr_auc": 0.2429,
+    "brier_score": 0.0361,
+    "expected_calibration_error": 0.0037,
+    "precision": 0.2889,
+    "recall": 0.3611,
+    "f1": 0.321,
+    "false_positive_rate": 0.0401,
+    "true_positives": 78,
+    "false_positives": 192,
+    "true_negatives": 4592,
+    "false_negatives": 138,
+    "threshold": 0.147961
   },
   "holdout_metrics": {
-    "roc_auc": 0.8189,
-    "pr_auc": 0.2541,
-    "precision": 0.1145,
-    "recall": 0.7037,
-    "f1": 0.1969,
-    "false_positive_rate": 0.2139,
-    "true_positives": 266,
-    "false_positives": 2058,
-    "true_negatives": 7564,
-    "false_negatives": 112,
-    "threshold": 0.4773
+    "roc_auc": 0.8005,
+    "pr_auc": 0.2169,
+    "brier_score": 0.0462,
+    "expected_calibration_error": 0.0115,
+    "precision": 0.286,
+    "recall": 0.3071,
+    "f1": 0.2962,
+    "false_positive_rate": 0.044,
+    "true_positives": 125,
+    "false_positives": 312,
+    "true_negatives": 6781,
+    "false_negatives": 282,
+    "threshold": 0.147961
   },
   "limitations": [
     "Synthetic data does not represent production payment traffic.",
     "The model must not be used for real financial decisions.",
-    "Production validation requires temporal splits, fairness review, and delayed-label monitoring."
+    "Cost values are explicit benchmark assumptions, not measured business costs.",
+    "Production validation requires fairness review and delayed-label monitoring."
   ]
 }

@@ -6,13 +6,23 @@ import pandas as pd
 
 
 def generate_transactions(size: int = 50_000, seed: int = 42) -> pd.DataFrame:
-    """Create reproducible, imbalanced transactions with nonlinear fraud patterns."""
+    """Create chronological, imbalanced transactions with nonlinear fraud patterns."""
     if size < 100:
         raise ValueError("size must be at least 100")
 
     rng = np.random.default_rng(seed)
+    event_offsets = np.sort(rng.integers(0, 180 * 24 * 60 * 60, size=size))
+    event_time = pd.Timestamp("2025-01-01", tz="UTC") + pd.to_timedelta(event_offsets, unit="s")
+    lifecycle = event_offsets / event_offsets.max()
+    late_period = lifecycle >= 0.80
+
     avg_amount = np.maximum(rng.lognormal(mean=3.7, sigma=0.75, size=size), 5)
-    amount = np.maximum(avg_amount * rng.lognormal(mean=0, sigma=0.75, size=size), 1)
+    amount = np.maximum(
+        avg_amount
+        * rng.lognormal(mean=0, sigma=0.75, size=size)
+        * np.where(late_period, 1.12, 1.0),
+        1,
+    )
     categories = rng.choice(
         ["grocery", "electronics", "travel", "entertainment", "fuel", "other"],
         size=size,
@@ -26,7 +36,7 @@ def generate_transactions(size: int = 50_000, seed: int = 42) -> pd.DataFrame:
     channel = rng.choice(["chip", "contactless", "online"], size=size, p=[0.25, 0.38, 0.37])
     hour = rng.integers(0, 24, size=size)
     account_age = np.minimum(rng.exponential(900, size=size).astype(int), 10_000)
-    velocity = rng.poisson(3.0, size=size)
+    velocity = rng.poisson(np.where(late_period, 3.4, 3.0), size=size)
     distance = np.maximum(rng.lognormal(mean=2.0, sigma=1.25, size=size) - 1, 0)
     saved_card = rng.random(size) < np.where(channel == "online", 0.70, 0.25)
 
@@ -43,6 +53,7 @@ def generate_transactions(size: int = 50_000, seed: int = 42) -> pd.DataFrame:
         + 0.9 * np.isin(categories, ["electronics", "travel"])
         + 1.0 * ((channel == "online") & ~saved_card)
         + 1.2 * ((device == "unknown") & (channel == "online"))
+        + 0.35 * late_period
     )
     fraud_probability = 1 / (1 + np.exp(-logit))
     is_fraud = rng.random(size) < fraud_probability
@@ -50,6 +61,7 @@ def generate_transactions(size: int = 50_000, seed: int = 42) -> pd.DataFrame:
     return pd.DataFrame(
         {
             "transaction_id": [f"txn_{index:08d}" for index in range(size)],
+            "event_time": event_time,
             "user_id": [f"user_{value:06d}" for value in rng.integers(0, max(size // 4, 1), size)],
             "amount": amount.round(2),
             "merchant_category": categories,

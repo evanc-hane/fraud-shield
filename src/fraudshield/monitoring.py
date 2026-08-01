@@ -43,10 +43,16 @@ class DriftMonitor:
         self._lock = Lock()
 
     def observe(self, record: dict[str, object]) -> None:
-        prepared = prepare_features([record]).iloc[0]
-        values = {feature: float(prepared[feature]) for feature in DRIFT_FEATURES}
+        self.observe_many([record])
+
+    def observe_many(self, records: list[dict[str, object]]) -> None:
+        prepared = prepare_features(records)
+        values = [
+            {feature: float(row[feature]) for feature in DRIFT_FEATURES}
+            for _, row in prepared.iterrows()
+        ]
         with self._lock:
-            self._window.append(values)
+            self._window.extend(values)
 
     def report(self) -> DriftResponse:
         with self._lock:

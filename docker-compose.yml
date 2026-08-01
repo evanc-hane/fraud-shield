@@ -3,8 +3,12 @@ services:
     build: .
     ports:
       - "8000:8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
+    environment:
+      FRAUDSHIELD_MODEL_PATH: /app/artifacts/model.joblib
+      FRAUDSHIELD_AUDIT_DB: /app/data/fraudshield-audit.db
+    volumes:
+      - fraudshield-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  fraudshield-data:
