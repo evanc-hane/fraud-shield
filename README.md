@@ -1,10 +1,10 @@
 # FraudShield
 
 [![CI](https://github.com/evanc-hane/fraud-shield/actions/workflows/ci.yml/badge.svg)](https://github.com/evanc-hane/fraud-shield/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-FraudShield is a production-oriented payment fraud ML system. It trains a calibrated
+FraudShield is a production-oriented payment fraud ML service. It trains a calibrated
 gradient-boosting model on chronological data, applies cost-aware review/block policy
 guardrails, serves vectorized predictions, and closes the monitoring loop when delayed
 fraud labels arrive.
@@ -17,11 +17,11 @@ fraud labels arrive.
 | --- | --- |
 | Validation | Four chronological windows: fit, calibration, policy validation, holdout |
 | Modeling | Class-weighted histogram gradient boosting and isotonic calibration |
-| Policy | Separate review/block thresholds with explicit precision, recall, and cost assumptions |
-| Serving | Typed single and batch (up to 500) FastAPI endpoints with request tracing |
-| Feedback | Idempotent SQLite audit records and delayed chargeback/review outcomes |
-| Monitoring | Rolling PSI, live label-based metrics, and Prometheus instrumentation |
-| Delivery | 91% test coverage, Ruff, Docker, non-root runtime, and GitHub Actions |
+| Serving | Typed single and batch (up to 500) FastAPI endpoints |
+| Service design | Validated config, framework-independent service layer, typed domain errors |
+| Reliability | DB migrations, payload-aware idempotency, RFC 9457 errors, JSON logs |
+| Monitoring | Rolling PSI, delayed-label metrics, bounded Prometheus dimensions |
+| Delivery | 92% coverage, Mypy, Python 3.11/3.12 CI, wheel build, Docker, Dependabot |
 
 ```mermaid
 flowchart LR
@@ -36,12 +36,12 @@ flowchart LR
     end
     subgraph Online
         R[Single or batch request] --> V[Pydantic contract]
-        V --> A
-        A --> O[Approve / Review / Block]
-        O --> Q[Minimal audit store]
-        V --> PSI[Rolling PSI]
+        V --> SV[Scoring service]
+        SV --> A
+        SV --> O[Approve / Review / Block]
+        O --> Q[Versioned audit store]
         L[Delayed outcome] --> Q
-        Q --> M[Live performance metrics]
+        Q --> M[Drift and performance metrics]
     end
 ```
 
@@ -56,13 +56,9 @@ fraudshield-train --rows 50000
 uvicorn fraudshield.api:app --reload
 ```
 
-Open `http://localhost:8000/docs`, or run the complete service with:
+Open `http://localhost:8000/docs`, or run `docker compose up --build`.
 
-```bash
-docker compose up --build
-```
-
-### API surface
+## API surface
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -73,10 +69,25 @@ docker compose up --build
 | `GET /v1/monitoring/drift` | Rolling feature PSI |
 | `GET /v1/monitoring/performance` | Metrics computed only from labeled traffic |
 | `GET /metrics` | Prometheus exposition |
-| `GET /live`, `GET /health` | Liveness and model readiness |
+| `GET /live`, `GET /health` | Liveness and dependency readiness |
 
-Every response includes an `X-Request-ID`; a valid client-supplied ID is preserved.
-Only transaction ID, score, decision, model version, and timestamps enter the audit DB.
+Every response carries `X-Request-ID`. Exact transaction retries return
+`idempotent_replay=true`; reusing an ID with another payload or model returns HTTP 409
+without modifying the batch. Errors follow one `application/problem+json` contract.
+The audit DB excludes raw features and user IDs and stores only a payload SHA-256.
+
+## Software engineering design
+
+- `config.py` validates environment-driven configuration once at app construction.
+- `service.py` owns scoring orchestration without importing FastAPI, keeping domain logic
+  independently testable.
+- `audit.py` uses forward SQLite migrations, WAL mode, transactional batch writes, foreign
+  keys, and payload fingerprints for idempotency enforcement.
+- `telemetry.py` centralizes bounded-cardinality metrics; request middleware emits JSON
+  logs with request ID, route template, status, and duration—not transaction features.
+- OpenAPI contract tests protect versioned routes and machine-readable error schemas.
+- CI tests Python 3.11/3.12, enforces 85% coverage, runs Mypy/Ruff, builds and installs the
+  wheel, validates a trained artifact, and builds the non-root container.
 
 ## Reproducible benchmark
 
@@ -95,35 +106,37 @@ The committed report comes from seed 42 and 50,000 synthetic transactions. The l
 | Review + block fraud capture | 0.6855 |
 
 Holdout fraud prevalence is 5.43%, so PR-AUC is 4.0x the random baseline. Isotonic
-calibration lowers holdout Brier score from 0.1563 to 0.0462. The policy sends 17.53%
-to review and blocks 5.83%; these rates illustrate explicit tradeoffs, not real-world
-business targets.
+calibration lowers holdout Brier score from 0.1563 to 0.0462. These synthetic rates
+illustrate explicit tradeoffs, not real-world business targets.
 
 ```bash
 fraudshield-train --rows 50000 --seed 42 --report reports/evaluation.json
-pytest --cov=fraudshield --cov-fail-under=80
-ruff check . && ruff format --check .
+pytest --cov=fraudshield --cov-fail-under=85
+ruff check . && ruff format --check . && mypy
+python -m build
 ```
 
 See the [evaluation report](reports/evaluation.json), [model card](docs/MODEL_CARD.md),
-[data card](docs/DATA_CARD.md), [architecture](docs/ARCHITECTURE.md), and
-[operations runbook](docs/OPERATIONS.md).
+[data card](docs/DATA_CARD.md), [architecture](docs/ARCHITECTURE.md),
+[operations runbook](docs/OPERATIONS.md), [contributing guide](CONTRIBUTING.md), and
+[security policy](SECURITY.md).
 
 ## Resume-ready summary
 
-- Built an end-to-end fraud ML system with leakage-resistant temporal validation,
+- Built an end-to-end fraud ML service with leakage-resistant temporal validation,
   isotonic calibration, and cost-aware approve/review/block policy guardrails.
-- Implemented vectorized FastAPI inference, request tracing, privacy-minimal audit
-  persistence, delayed-label feedback, PSI drift detection, and Prometheus metrics.
-- Reached 0.8005 ROC-AUC and 0.2169 PR-AUC on a future holdout window while maintaining
-  a 4.40% hard-block false-positive rate in a reproducible 50K synthetic benchmark.
+- Implemented vectorized FastAPI inference, schema migrations, payload-aware idempotency,
+  delayed-label feedback, structured logging, PSI drift detection, and Prometheus metrics.
+- Established delivery gates across Python 3.11/3.12 with typed service boundaries,
+  OpenAPI contract tests, 92% coverage, wheel packaging, and non-root containers.
+- Reached 0.8005 ROC-AUC and 0.2169 PR-AUC on a future 7,500-transaction holdout while
+  maintaining a 4.40% hard-block false-positive rate in a reproducible 50K benchmark.
 
 ## Honest production boundary
 
-The repository demonstrates production patterns, but a real deployment still needs a
-representative governed dataset, online/offline feature consistency, authenticated API
-gateway, durable distributed event processing, signed model registry, fairness review,
-human appeal process, load testing, and canary rollback.
+The repository demonstrates production patterns, but real deployment still needs
+representative governed data, authenticated gateway, distributed event processing,
+signed model registry, fairness review, human appeal, load testing, and canary rollback.
 
 ## Author
 

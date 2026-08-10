@@ -47,6 +47,7 @@ class PredictionResponse(BaseModel):
     model_version: str
     drift_warning: bool
     risk_signals: list[str]
+    idempotent_replay: bool
     request_id: str
 
 
@@ -87,6 +88,31 @@ class ModelMetadataResponse(BaseModel):
     review_threshold: float
     block_threshold: float
     holdout_metrics: dict[str, float]
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ready"]
+    model_version: str
+    audit_schema_version: int
+
+
+class ValidationIssue(BaseModel):
+    location: str
+    message: str
+    code: str
+
+
+class ProblemDetail(BaseModel):
+    """RFC 9457-style machine-readable error response."""
+
+    type: str
+    title: str
+    status: int
+    detail: str
+    instance: str
+    request_id: str
+    error_code: str
+    violations: list[ValidationIssue] = Field(default_factory=list)
 
 
 class DriftFeature(BaseModel):

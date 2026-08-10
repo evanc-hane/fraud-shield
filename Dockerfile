@@ -4,7 +4,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     FRAUDSHIELD_MODEL_PATH=/app/artifacts/model.joblib \
-    FRAUDSHIELD_AUDIT_DB=/app/data/fraudshield-audit.db
+    FRAUDSHIELD_AUDIT_DB=/app/data/fraudshield-audit.db \
+    FRAUDSHIELD_ENVIRONMENT=container \
+    FRAUDSHIELD_LOG_FORMAT=json
 
 WORKDIR /app
 

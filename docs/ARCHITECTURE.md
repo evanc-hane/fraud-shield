@@ -25,16 +25,20 @@ This layout prevents future rows from influencing fitting, calibration, or polic
 sequenceDiagram
     participant Client
     participant API as FastAPI
+    participant Service as Scoring service
     participant Model as ModelBundle
     participant Audit as SQLite audit store
     participant Monitor as PSI / Prometheus
 
     Client->>API: POST /v1/score or /batch
     API->>API: Validate contract + request ID
-    API->>Model: Vectorized transform, score, decide
-    Model-->>API: Calibrated probabilities + decisions
-    API->>Audit: Idempotent minimal score records
-    API->>Monitor: Features, latency, scores, decisions
+    API->>Service: Validated transactions + request ID
+    Service->>Model: Vectorized transform, score, decide
+    Model-->>Service: Calibrated probabilities + decisions
+    Service->>Audit: Transactional score records + payload hashes
+    Service->>Monitor: Accepted feature observations
+    Service-->>API: Scores, replay state, drift warning
+    API->>Monitor: HTTP and scoring telemetry
     API-->>Client: Typed response + X-Request-ID
     Client->>API: POST /v1/outcomes (later)
     API->>Audit: Upsert delayed label
@@ -44,11 +48,26 @@ sequenceDiagram
 `/live` verifies the process. `/health` is a readiness check and returns HTTP 503 when
 the model is missing. Batch requests are bounded at 500 and use one vectorized model call.
 
+## Service boundaries
+
+- `config`: validates paths, environment, logging, and monitoring sample floor.
+- `api`: maps HTTP/OpenAPI contracts, request context, readiness, and telemetry.
+- `service`: framework-independent scoring, risk flags, and audit orchestration.
+- `audit`: persistence, forward migrations, idempotency, and delayed-label joins.
+- `model`: versioned artifact contract, calibrated inference, and decision policy.
+- `telemetry`: Prometheus collectors with bounded label cardinality.
+
+Domain failures map to RFC 9457-style Problem Details with stable error codes. FastAPI
+validation uses the same contract. JSON logs carry request ID, route template, status,
+and latency without logging transaction features.
+
 ## State and concurrency
 
-SQLite uses WAL mode, foreign keys, a busy timeout, and one connection per operation.
-Only score metadata is stored; raw transaction/user features are excluded. Duplicate
-transaction IDs update idempotency metadata rather than creating duplicate label joins.
+SQLite uses WAL mode, foreign keys, a busy timeout, forward `user_version` migrations,
+and one connection per operation. Only score metadata and a one-way payload SHA-256 are
+stored; raw transaction/user features are excluded. An immediate transaction checks the
+whole batch before writing: exact retries increment replay metadata, while a reused ID
+with a different payload or model fails atomically with HTTP 409.
 
 The PSI window is intentionally process-local. Run one API worker for the demo image.
 A horizontally scaled deployment should publish score events to a durable stream and
